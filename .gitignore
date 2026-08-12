@@ -1,0 +1,24 @@
+.env
+.env.*
+!.env.example
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+.DS_Store
+
+# source documents already ingested into Weaviate — not needed in the repo
+raw_docs/
+
+# reference project from another codebase — not part of this deliverable,
+# and contains leaked credentials (see controlhub.md) — never commit this
+Archive/
+
+# local Claude Code / AI coding assistant artifacts
+.claude/
+.agents/
+
+# adk eval run history (local artifact, not source)
+.adk/

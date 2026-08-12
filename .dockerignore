@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+Archive/
+frontend/
+raw_docs/
+ingestion/
+.git/
+.DS_Store

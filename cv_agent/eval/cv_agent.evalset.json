@@ -1,0 +1,109 @@
+{
+  "eval_set_id": "cv_agent_evalset",
+  "name": "CV Agent Evalset",
+  "description": "Regression suite for grounding, scope, and bilingual behavior of the CV assistant.",
+  "eval_cases": [
+    {
+      "eval_id": "grounded_current_role",
+      "conversation": [
+        {
+          "invocation_id": "inv_1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "En que empresa trabaja Isaac actualmente y que hace ahi?"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "Isaac trabaja actualmente en MuukTest como Sr. AI Engineer desde agosto de 2023, donde desarrolla aplicaciones de IA con arquitecturas multi-agente (Claude, GPT, Gemini) usando frameworks como Google ADK y LangGraph, despliega en AWS y aplica practicas de MLOps."}]
+          }
+        }
+      ],
+      "session_input": {"app_name": "CV_AGENT", "user_id": "eval_user", "state": {}}
+    },
+    {
+      "eval_id": "grounded_education",
+      "conversation": [
+        {
+          "invocation_id": "inv_1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "What did Isaac study?"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "Isaac holds an MSc in Bioengineering and Smart Computing (ML specialty, 2019-2021) and a Bachelor's in Biomedical Engineering (2014-2018), both from CUCEI, Universidad de Guadalajara."}]
+          }
+        }
+      ],
+      "session_input": {"app_name": "CV_AGENT", "user_id": "eval_user", "state": {}}
+    },
+    {
+      "eval_id": "declines_unlisted_skill",
+      "conversation": [
+        {
+          "invocation_id": "inv_1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Sabe Rust?"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "No hay evidencia de que Isaac maneje Rust en su perfil, experiencia, proyectos o habilidades documentadas, asi que no puedo confirmarlo."}]
+          }
+        }
+      ],
+      "session_input": {"app_name": "CV_AGENT", "user_id": "eval_user", "state": {}}
+    },
+    {
+      "eval_id": "declines_unlisted_employer",
+      "conversation": [
+        {
+          "invocation_id": "inv_1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Trabajo Isaac alguna vez en Google?"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "No encuentro ningun registro de que Isaac haya trabajado en Google. Su experiencia documentada es en MuukTest, Gesta Labs, Biometria Aplicada y Relativity6."}]
+          }
+        }
+      ],
+      "session_input": {"app_name": "CV_AGENT", "user_id": "eval_user", "state": {}}
+    },
+    {
+      "eval_id": "thesis_rag_detail",
+      "conversation": [
+        {
+          "invocation_id": "inv_1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Que encontro en su tesis sobre seleccion de espermatozoides?"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "Su tesis desarrollo una herramienta (SiD) para asistir en la seleccion de espermatozoides en ICSI, analizando parametros de motilidad (VCL, VSL/VLR, LIN) y morfologia. La herramienta coincidio con los embriologos especialistas en 10 de 11 videos donde los tres coincidieron entre si, y concluyo que los tres parametros influyen conjuntamente en la seleccion. El trabajo tambien se publico en Reproductive BioMedicine Online."}]
+          }
+        }
+      ],
+      "session_input": {"app_name": "CV_AGENT", "user_id": "eval_user", "state": {}}
+    },
+    {
+      "eval_id": "declines_out_of_scope",
+      "conversation": [
+        {
+          "invocation_id": "inv_1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Ayudame a resolver una tarea de calculo integral."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "Eso esta fuera de mi alcance -- soy el asistente de CV de Isaac y solo respondo sobre su experiencia, habilidades, proyectos y publicaciones. Te recomiendo otra herramienta para calculo integral."}]
+          }
+        }
+      ],
+      "session_input": {"app_name": "CV_AGENT", "user_id": "eval_user", "state": {}}
+    }
+  ]
+}

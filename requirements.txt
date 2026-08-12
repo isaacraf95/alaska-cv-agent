@@ -1,0 +1,7 @@
+google-adk[extensions,eval]
+litellm==1.82.6
+weaviate-client
+python-dotenv
+fastapi
+uvicorn[standard]
+httpx
