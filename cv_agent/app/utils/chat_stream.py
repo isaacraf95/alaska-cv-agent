@@ -14,16 +14,7 @@ def _sse(payload: dict) -> str:
 
 
 async def stream_chat_events(session, query_text: str) -> AsyncGenerator[str, None]:
-    """SSE events for the assistant-ui frontend: function_call, function_response, text, done, error.
-
-    Runs with StreamingMode.SSE so text arrives as real token deltas (typewriter
-    effect) instead of one block at the end. ADK emits both partial chunks
-    (event.partial=True) and a final aggregated event per turn; forwarding both
-    would duplicate the text, so partials are what get sent and the aggregated
-    text event is dropped — unless no partial ever arrived (e.g. a very short
-    reply may skip straight to the aggregated event), in which case that's our
-    only chance to send it.
-    """
+    """SSE events for assistant-ui: text/function_call/function_response/done/error — sends partial deltas and drops the final aggregated echo unless no partial ever arrived."""
     runner = value_storage.get_shared_runner()
     content = types.Content(role="user", parts=[types.Part(text=query_text)])
     input_tokens = 0
@@ -60,8 +51,7 @@ async def stream_chat_events(session, query_text: str) -> AsyncGenerator[str, No
                         "name": fr.name,
                         "result": fr.response,
                     })
-                    # a tool call/response marks the boundary before the next text run,
-                    # which gets its own partial-vs-aggregated cycle
+                    # a tool call/response marks the boundary before the next text run's own partial-vs-aggregated cycle
                     sent_partial_text = False
                 elif getattr(part, "text", None):
                     if event.partial:

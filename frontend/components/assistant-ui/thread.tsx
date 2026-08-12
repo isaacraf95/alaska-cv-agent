@@ -39,8 +39,7 @@ import {
 } from "lucide-react";
 import type { FC } from "react";
 
-// Startup exposes a loading placeholder thread; treat it as a new chat so
-// the composer mounts centered. Loads after startup keep the docked layout.
+// startup exposes a loading placeholder thread; treat it as a new chat so the composer mounts centered
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&
   (!s.thread.isLoading || s.threads.isLoading);
@@ -144,9 +143,7 @@ const ThreadWelcome: FC = () => {
   );
 };
 
-// Starter prompts for the empty thread. Not the SuggestionAdapter mechanism —
-// that one only fires *after* a message completes (follow-up suggestions),
-// so a static welcome-screen list is wired directly through the composer.
+// starter prompts for the empty thread — SuggestionAdapter only fires after a message completes, so this is static
 const STARTER_PROMPTS = [
   "¿Qué experiencia tiene con agentes de IA?",
   "¿En qué empresa trabaja actualmente y qué hace ahí?",

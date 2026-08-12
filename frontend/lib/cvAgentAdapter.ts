@@ -46,8 +46,7 @@ export const cvAgentAdapter: ChatModelAdapter = {
     const decoder = new TextDecoder();
     let buffer = "";
 
-    // full accumulated state, resent every yield — avoids relying on the
-    // runtime's delta-merge semantics for interleaved text/tool-call parts
+    // full accumulated state, resent every yield — avoids relying on the runtime's delta-merge semantics
     const parts: (TextPart | ToolCallPart)[] = [];
     const toolCallIndex = new Map<string, number>();
 
@@ -65,8 +64,7 @@ export const cvAgentAdapter: ChatModelAdapter = {
         const event = JSON.parse(line.slice("data: ".length));
 
         if (event.type === "text") {
-          // consecutive deltas grow the same paragraph; a delta right after a
-          // tool-call starts a new one, so only merge into an already-text tail
+          // consecutive deltas grow the same paragraph; a delta right after a tool-call starts a new one
           const last = parts[parts.length - 1];
           if (last?.type === "text") {
             last.text += event.content;

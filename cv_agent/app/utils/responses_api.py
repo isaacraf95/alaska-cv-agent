@@ -13,8 +13,7 @@ _STREAM_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)
 
 
 def extract_query_text(input_data) -> str:
-    # `input` per the Open Responses spec is either a plain string, or a list of
-    # message items — walk backwards for the last user-role item's text.
+    # `input` per the Open Responses spec is a plain string or a list of message items — walk backwards for the last user-role text
     if isinstance(input_data, str):
         return input_data
     if isinstance(input_data, list):
@@ -64,9 +63,7 @@ async def inject_instructions(session, instructions: str):
 
 
 async def run_turn(session, query_text: str) -> tuple[str, dict]:
-    """Runs one turn and returns (final_text, usage). Internal tool calls (kb_search,
-    consult_publications, ...) are agent-internal and not surfaced as Responses API
-    function_call items — a generic caller has no way to execute our private tools."""
+    """Runs one turn, returns (final_text, usage) — internal tool calls stay internal since a generic caller can't execute them."""
     runner = value_storage.get_shared_runner()
     content = types.Content(role="user", parts=[types.Part(text=query_text)])
     text = ""
@@ -174,8 +171,7 @@ async def stream_response_events(response_id: str, model: str, session, query_te
                 continue
             for part in event.content.parts:
                 if getattr(part, "function_call", None) or getattr(part, "function_response", None):
-                    # internal tool calls stay internal for Open Responses callers — just marks
-                    # the boundary before the next text run's own partial-vs-aggregated cycle
+                    # internal tool calls stay internal for Open Responses callers — marks the boundary before the next text run
                     sent_partial_text = False
                     continue
                 if not getattr(part, "text", None):

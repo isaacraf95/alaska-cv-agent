@@ -26,17 +26,10 @@ COLLECTION_NAME = "CVKnowledgeBase"
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
 
-# Explicit source -> (doc_type, title) map, so retrieval results carry a
-# readable label instead of a raw filename. Files dropped into raw_docs/
-# without an entry here still get ingested, defaulted to "article" with the
-# filename as title — add them here when you get a chance for a cleaner title.
-# Excluded from the default full sweep: consult_publications is for prose
-# (thesis/articles), and the CV's facts are already hand-curated and privacy-
-# reviewed in cv_agent/knowledge/*.md — an extra raw copy of the CV PDF here
-# is redundant and risks re-surfacing anything deliberately left out of those
-# .md files (e.g. a phone number). Still ingestable explicitly via --only.
+# CV PDF excluded by default — its facts are already hand-curated in cv_agent/knowledge/*.md; still ingestable via --only
 EXCLUDE_FROM_DEFAULT = {"Isaac_Aguilar_CV.pdf"}
 
+# filename -> (doc_type, title) for readable labels; files missing here still ingest, defaulted to "article"
 MANIFEST: dict[str, tuple[str, str]] = {
     "Isaac_Aguilar_CV.pdf": ("cv", "Curriculum Vitae"),
     "Isaac Aguilar Tesis-Final.pdf": ("thesis", "Tesis"),

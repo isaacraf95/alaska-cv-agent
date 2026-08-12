@@ -39,8 +39,7 @@ def agent_card():
     frontend_url = os.getenv("CV_AGENT_FRONTEND_URL", "https://cv-agent-frontend-392808946062.us-central1.run.app")
     interface_url = f"{base_url}/v1"
     return JSONResponse({
-        # v1.0 shape (supportedInterfaces) plus legacy v0.3 fields (url/preferredTransport/
-        # protocolVersion) alongside it — harmless extras for a v1.0 parser, required for a v0.3 one.
+        # v1.0 shape (supportedInterfaces) plus legacy v0.3 fields alongside it — harmless for v1.0, required for v0.3
         "protocolVersion": "1.0",
         "name": "Alaska - Asistente de CV de Isaac Aguilar",
         "description": (

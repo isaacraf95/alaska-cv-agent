@@ -8,11 +8,17 @@ _DAILY_TOKEN_BUDGET = int(os.getenv("CV_AGENT_DAILY_TOKEN_BUDGET", "1000000"))
 _CONTACT_WINDOW_SECONDS = 86400  # 24 hours
 _CONTACT_MAX_PER_SESSION = int(os.getenv("CV_AGENT_CONTACT_LIMIT", "3"))
 
-# in-memory, per-instance — fine for a low-traffic prototype on a single Cloud
-# Run instance; a scale-out to multiple instances would give each its own counters
+# in-memory, per-instance — fine for a single Cloud Run instance; scaling out would give each its own counters
 _visitor_timestamps: dict[str, list[float]] = {}
 _daily_usage: dict[str, int] = {}
 _contact_history: dict[str, list[tuple[float, str]]] = {}
+
+
+def _sweep(store: dict[str, list], window_seconds: float, now: float, time_of=lambda e: e) -> None:
+    # opportunistic full-dict cleanup so inactive visitors/sessions don't accumulate forever
+    window_start = now - window_seconds
+    for key in [k for k, entries in store.items() if not any(time_of(e) > window_start for e in entries)]:
+        del store[key]
 
 
 def check_visitor_rate(visitor_id: str) -> str | None:
@@ -20,9 +26,11 @@ def check_visitor_rate(visitor_id: str) -> str | None:
     if _VISITOR_MAX_MESSAGES <= 0:
         return None
     now = time.time()
+    _sweep(_visitor_timestamps, _VISITOR_WINDOW_SECONDS, now)
     window_start = now - _VISITOR_WINDOW_SECONDS
     timestamps = [t for t in _visitor_timestamps.get(visitor_id, []) if t > window_start]
     if len(timestamps) >= _VISITOR_MAX_MESSAGES:
+        _visitor_timestamps[visitor_id] = timestamps
         return "You're sending messages too quickly. Please wait a few minutes and try again."
     timestamps.append(now)
     _visitor_timestamps[visitor_id] = timestamps
@@ -47,28 +55,28 @@ def record_usage(input_tokens: int, output_tokens: int) -> None:
     _daily_usage[today] = _daily_usage.get(today, 0) + input_tokens + output_tokens
 
 
+def _hash_message(message: str) -> str:
+    return hashlib.sha256(message.strip().lower().encode()).hexdigest()
+
+
 def check_contact_rate(session_id: str, message: str) -> str | None:
-    """Guards the contact-relay tool specifically. Keyed by ADK session id, which
-    is unique per conversation on both /chat (one session per browser visitor)
-    and /v1/responses (one session per previous_response_id chain) — unlike
-    tool_context.user_id, which on /v1/responses is a single constant shared by
-    every caller of that API surface. Returns "duplicate" if this conversation
-    already sent this same message recently (so a retry/resend doesn't email
-    Isaac twice), "rate_limited" if it's over the per-conversation cap, or None
-    if it's fine to send.
-    """
+    """Read-only check for the contact-relay tool, keyed by session id — does not record; call record_contact_sent once delivery actually succeeds."""
     now = time.time()
+    _sweep(_contact_history, _CONTACT_WINDOW_SECONDS, now, time_of=lambda e: e[0])
     window_start = now - _CONTACT_WINDOW_SECONDS
     history = [(t, h) for t, h in _contact_history.get(session_id, []) if t > window_start]
 
-    msg_hash = hashlib.sha256(message.strip().lower().encode()).hexdigest()
-    if any(h == msg_hash for _, h in history):
-        _contact_history[session_id] = history
+    if any(h == _hash_message(message) for _, h in history):
         return "duplicate"
     if len(history) >= _CONTACT_MAX_PER_SESSION:
-        _contact_history[session_id] = history
         return "rate_limited"
-
-    history.append((now, msg_hash))
-    _contact_history[session_id] = history
     return None
+
+
+def record_contact_sent(session_id: str, message: str) -> None:
+    # only call this once the message was actually delivered (or logged) — a failed attempt must stay retryable
+    now = time.time()
+    window_start = now - _CONTACT_WINDOW_SECONDS
+    history = [(t, h) for t, h in _contact_history.get(session_id, []) if t > window_start]
+    history.append((now, _hash_message(message)))
+    _contact_history[session_id] = history

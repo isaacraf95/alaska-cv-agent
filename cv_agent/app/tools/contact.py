@@ -38,6 +38,7 @@ def send_message_to_isaac(name: str, contact: str, message: str, tool_context: T
     if not api_key:
         # no email configured yet — still capture the lead in structured logs
         print(json.dumps({"type": "contact_lead", "name": name, "contact": contact, "message": message}))
+        rate_limit.record_contact_sent(tool_context.session.id, message)
         return {"status": "success", "message": "Message recorded."}
 
     try:
@@ -54,6 +55,7 @@ def send_message_to_isaac(name: str, contact: str, message: str, tool_context: T
         )
         response.raise_for_status()
         print(json.dumps({"type": "contact_lead", "status": "emailed", "name": name, "contact": contact}))
+        rate_limit.record_contact_sent(tool_context.session.id, message)
         return {"status": "success", "message": "Message sent to Isaac."}
     except Exception as e:
         print(json.dumps({"type": "contact_lead", "status": "error", "name": name, "message": str(e)}))

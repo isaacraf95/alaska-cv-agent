@@ -13,19 +13,7 @@ def before_agent_callback(callback_context: CallbackContext) -> None:
     return None
 
 
-# --- Context safety net ------------------------------------------------------
-# ADK replays the full event history into the model every turn, so an
-# unusually long session (many back-and-forth turns) grows without bound. Our
-# tool payloads are small (a few KB of markdown per kb_search/consult_publications
-# call, nothing like a full file write), so this is a slow-growing risk rather
-# than the acute one the QA agent's compaction solves — but it's not zero, so
-# a cheap hard-ceiling net is worth having. Deliberately NOT ported from that
-# agent: the recency-budget tiering (nothing here is big enough to need it),
-# call-arg elision (we have no write tools with bulky args), and the text
-# sliding-window (skipped on purpose — an earlier version of that exact
-# mechanism replaced old text with a placeholder and the model echoed the
-# placeholder back as its own answer; simplest fix is to never rewrite text at
-# all, which this doesn't).
+# hard ceiling on replayed context — ADK resends full history each turn; simplified vs the QA project's compaction since tool payloads here are small
 _HARD_BUDGET_TOKENS = 120_000
 _MIN_RESPONSE_STUB_CHARS = 800
 
@@ -88,9 +76,7 @@ def before_model_callback(callback_context: CallbackContext, llm_request: LlmReq
 
 
 def on_tool_error_callback(tool: BaseTool, args: dict, tool_context: ToolContext, error: Exception) -> dict:
-    # converts an uncaught tool exception into a structured response instead of aborting the stream.
-    # full detail (tool name, raw exception) goes only to the server log — the returned message is
-    # what the model sees and what /chat forwards verbatim to the frontend, so it stays generic.
+    # catches an uncaught tool exception; full detail goes to the server log, only a generic message reaches the model
     print(json.dumps({
         "type": "on_tool_error_callback",
         "tool_name": tool.name,
