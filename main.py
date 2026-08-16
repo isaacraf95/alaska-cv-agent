@@ -117,6 +117,7 @@ class ResponsesRequest(BaseModel):
     input: str | list = ""
     instructions: str | None = None
     previous_response_id: str | None = None
+    conversation: str | None = None
     stream: bool = False
 
     class Config:
@@ -131,11 +132,14 @@ async def create_response(body: ResponsesRequest, authorization: str | None = He
     if budget_error:
         raise HTTPException(status_code=429, detail=budget_error)
 
-    query_text = responses_api.extract_query_text(body.input)
+    history, query_text = responses_api.parse_input(body.input)
     if not query_text:
         raise HTTPException(status_code=400, detail="No user input found in `input`.")
 
-    session = await responses_api.resolve_session(body.previous_response_id)
+    session = await responses_api.resolve_session(body.previous_response_id, body.conversation)
+    if history:
+        # caller replayed the full transcript instead of using previous_response_id/conversation
+        await responses_api.replay_history(session, history)
     if body.instructions:
         await responses_api.inject_instructions(session, body.instructions)
 

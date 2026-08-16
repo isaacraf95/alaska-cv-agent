@@ -9,34 +9,91 @@ from cv_agent.app.utils import rate_limit, session_service, value_storage
 
 # separate user_id namespace so API-originated sessions never collide with browser visitor sessions
 RESPONSES_USER_ID = "open_responses_client"
+# must match root_agent.name in cv_agent/app/cv_assistant/agent.py, so replayed turns aren't
+# treated as another agent's reply (which ADK would prefix with "[agent_name] said:")
+AGENT_NAME = "cv_assistant"
 _STREAM_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)
 
 
-def extract_query_text(input_data) -> str:
-    # `input` per the Open Responses spec is a plain string or a list of message items — walk backwards for the last user-role text
-    if isinstance(input_data, str):
-        return input_data
-    if isinstance(input_data, list):
-        for item in reversed(input_data):
-            if not isinstance(item, dict):
-                continue
-            if item.get("role") not in ("user", None):
-                continue
-            content = item.get("content")
-            if isinstance(content, str):
-                return content
-            if isinstance(content, list):
-                texts = [
-                    part.get("text", "") for part in content
-                    if isinstance(part, dict) and part.get("type") in ("input_text", "text")
-                ]
-                if texts:
-                    return "\n".join(t for t in texts if t)
+def _item_text(item: dict) -> str:
+    content = item.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        texts = [
+            part.get("text", "") for part in content
+            if isinstance(part, dict) and part.get("type") in ("input_text", "output_text", "text")
+        ]
+        return "\n".join(t for t in texts if t)
     return ""
 
 
-async def resolve_session(previous_response_id: str | None):
+def parse_input(input_data) -> tuple[list[tuple[str, str]], str]:
+    """Splits Open Responses `input` into (history, query_text). Some callers do "manual replay" —
+    resending the full transcript as a list on every call instead of using previous_response_id/
+    conversation — so history must be replayed into the session, not discarded."""
+    if isinstance(input_data, str):
+        return [], input_data
+    if not isinstance(input_data, list):
+        return [], ""
+
+    query_idx, query_text = None, ""
+    for i in range(len(input_data) - 1, -1, -1):
+        item = input_data[i]
+        if not isinstance(item, dict) or item.get("role") not in ("user", None):
+            continue
+        text = _item_text(item)
+        if text:
+            query_idx, query_text = i, text
+            break
+    if query_idx is None:
+        return [], ""
+
+    history = []
+    for item in input_data[:query_idx]:
+        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
+            continue
+        text = _item_text(item)
+        if text:
+            history.append((item["role"], text))
+    return history, query_text
+
+
+def extract_query_text(input_data) -> str:
+    return parse_input(input_data)[1]
+
+
+async def replay_history(session, history: list[tuple[str, str]]) -> None:
+    # only replay into a session that has no prior events yet — avoids duplicating turns already stored
+    if session.events:
+        return
+    from google.adk.events import Event
+
     svc = value_storage.get_shared_session_service()
+    for role, text in history:
+        is_user = role == "user"
+        event = Event(
+            author="user" if is_user else AGENT_NAME,
+            content=types.Content(role="user" if is_user else "model", parts=[types.Part(text=text)]),
+            timestamp=time.time(),
+        )
+        await svc.append_event(session, event)
+
+
+async def resolve_session(previous_response_id: str | None, conversation_id: str | None = None):
+    svc = value_storage.get_shared_session_service()
+
+    # Conversations API style: caller sends a stable id on every call — use it directly as the
+    # ADK session id, so continuity doesn't depend on the caller echoing back our response.id.
+    if conversation_id:
+        session_id = f"conv-{conversation_id}"
+        session = await svc.get_session(app_name=session_service.APP_NAME, user_id=RESPONSES_USER_ID, session_id=session_id)
+        if session is not None:
+            return session
+        return await svc.create_session(
+            app_name=session_service.APP_NAME, user_id=RESPONSES_USER_ID, session_id=session_id
+        )
+
     if previous_response_id:
         session_id = value_storage.get_session_for_response(previous_response_id)
         if session_id:
@@ -62,14 +119,28 @@ async def inject_instructions(session, instructions: str):
     await svc.append_event(session, event)
 
 
+def _log_abnormal_finish(surface: str, session_id: str, query_text: str, event) -> None:
+    finish_reason = getattr(event, "finish_reason", None)
+    if not finish_reason or finish_reason == types.FinishReason.STOP:
+        return
+    print(json.dumps({
+        "type": "abnormal_finish", "surface": surface, "session_id": session_id, "query": query_text,
+        "finish_reason": str(finish_reason),
+        "error_code": str(getattr(event, "error_code", None)), "error_message": getattr(event, "error_message", None),
+    }))
+
+
 async def run_turn(session, query_text: str) -> tuple[str, dict]:
     """Runs one turn, returns (final_text, usage) — internal tool calls stay internal since a generic caller can't execute them."""
     runner = value_storage.get_shared_runner()
     content = types.Content(role="user", parts=[types.Part(text=query_text)])
     text = ""
     usage = {"input_tokens": 0, "output_tokens": 0}
+    tools_used: list[str] = []
+    needs_separator = False
 
     async for event in runner.run_async(user_id=RESPONSES_USER_ID, session_id=session.id, new_message=content):
+        _log_abnormal_finish("v1_responses", session.id, query_text, event)
         if getattr(event, "usage_metadata", None):
             if event.usage_metadata.prompt_token_count:
                 usage["input_tokens"] += event.usage_metadata.prompt_token_count
@@ -77,12 +148,26 @@ async def run_turn(session, query_text: str) -> tuple[str, dict]:
                 usage["output_tokens"] += event.usage_metadata.candidates_token_count
         if not event.content or not event.content.parts:
             continue
+        for part in event.content.parts:
+            if getattr(part, "function_call", None) and not event.partial:
+                tools_used.append(part.function_call.name)
+                needs_separator = True
+            if getattr(part, "function_response", None):
+                needs_separator = True
         if event.is_final_response():
             for part in event.content.parts:
                 if getattr(part, "text", None):
-                    text += part.text
+                    segment = part.text
+                    if needs_separator and text and not text.endswith(("\n", " ")) and not segment.startswith((" ", "\n")):
+                        text += "\n\n"
+                    text += segment
+                    needs_separator = False
 
     rate_limit.record_usage(usage["input_tokens"], usage["output_tokens"])
+    print(json.dumps({
+        "type": "conversation_turn", "surface": "v1_responses", "session_id": session.id,
+        "query": query_text, "response": text, "tools_used": tools_used,
+    }))
     return text, usage
 
 
@@ -155,6 +240,8 @@ async def stream_response_events(response_id: str, model: str, session, query_te
     text = ""
     usage = {"input_tokens": 0, "output_tokens": 0}
     sent_partial_text = False
+    needs_separator = False
+    tools_used: list[str] = []
 
     try:
         runner = value_storage.get_shared_runner()
@@ -162,6 +249,7 @@ async def stream_response_events(response_id: str, model: str, session, query_te
         async for event in runner.run_async(
             user_id=RESPONSES_USER_ID, session_id=session.id, new_message=content, run_config=_STREAM_CONFIG
         ):
+            _log_abnormal_finish("v1_responses", session.id, query_text, event)
             if getattr(event, "usage_metadata", None):
                 if event.usage_metadata.prompt_token_count:
                     usage["input_tokens"] += event.usage_metadata.prompt_token_count
@@ -170,9 +258,16 @@ async def stream_response_events(response_id: str, model: str, session, query_te
             if not event.content or not event.content.parts:
                 continue
             for part in event.content.parts:
-                if getattr(part, "function_call", None) or getattr(part, "function_response", None):
+                if getattr(part, "function_call", None):
+                    if not event.partial:
+                        tools_used.append(part.function_call.name)
+                    sent_partial_text = False
+                    needs_separator = True
+                    continue
+                if getattr(part, "function_response", None):
                     # internal tool calls stay internal for Open Responses callers — marks the boundary before the next text run
                     sent_partial_text = False
+                    needs_separator = True
                     continue
                 if not getattr(part, "text", None):
                     continue
@@ -180,12 +275,16 @@ async def stream_response_events(response_id: str, model: str, session, query_te
                     sent_partial_text = True
                 elif sent_partial_text:
                     continue  # already streamed via partials — this is the duplicate aggregated echo
-                text += part.text
+                delta = part.text
+                if needs_separator and text and not text.endswith(("\n", " ")) and not delta.startswith((" ", "\n")):
+                    delta = "\n\n" + delta
+                needs_separator = False
+                text += delta
                 yield _sse("response.output_text.delta", {
                     "type": "response.output_text.delta",
                     "sequence_number": next_seq(),
                     "item_id": item_id, "output_index": 0, "content_index": 0,
-                    "delta": part.text,
+                    "delta": delta,
                 })
     except Exception as e:
         yield _sse("response.failed", {
@@ -201,6 +300,10 @@ async def stream_response_events(response_id: str, model: str, session, query_te
         return
 
     rate_limit.record_usage(usage["input_tokens"], usage["output_tokens"])
+    print(json.dumps({
+        "type": "conversation_turn", "surface": "v1_responses", "session_id": session.id,
+        "query": query_text, "response": text, "tools_used": tools_used,
+    }))
 
     yield _sse("response.output_text.done", {
         "type": "response.output_text.done",

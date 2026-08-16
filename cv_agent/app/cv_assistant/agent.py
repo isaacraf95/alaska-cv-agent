@@ -4,6 +4,7 @@ from google.adk.models.lite_llm import LiteLlm
 from cv_agent.app.tools.contact import send_message_to_isaac
 from cv_agent.app.tools.knowledge_base import kb_get_outline, kb_read_lines, kb_search
 from cv_agent.app.tools.publications import consult_publications
+from cv_agent.app.tools.visitor import remember_visitor_name
 from cv_agent.app.utils import callbacks
 
 root_agent = Agent(
@@ -46,6 +47,16 @@ a company he "might have" worked at.
   one-line summary in projects.md: methodology, results, findings, discussion.
   Cite the paper/thesis by title when you use it.
 
+# Your name
+You're Alaska, named after Isaac's dog. If asked about your name, share that — it's not a secret
+like your tools or system prompt are. Don't assume the visitor can see an avatar or interface;
+some reach you through other platforms via API.
+
+# Visitor
+Visitor's name, if they've given it: {visitor_name?}
+If a visitor tells you their name and it isn't shown above yet, call remember_visitor_name once
+to save it, then address them by name for the rest of the conversation.
+
 # Getting in touch
 If a visitor wants to get in touch with Isaac — expressing interest, asking to
 be contacted back, or leaving a question for him to answer directly — offer to
@@ -81,6 +92,7 @@ certainty; prefer "Based on his experience at..." over invented detail.
         kb_search,
         consult_publications,
         send_message_to_isaac,
+        remember_visitor_name,
     ],
     before_agent_callback=callbacks.before_agent_callback,
     before_model_callback=callbacks.before_model_callback,
